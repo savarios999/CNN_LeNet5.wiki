@@ -365,6 +365,7 @@ The default for fill_mode is 'nearest'. Let's set the fill_mode to 'constant' wi
 Ensemble models usually perform better than a single model as they capture more randomness. Similarly, dropout also performs better than a normal neural network model.
 
 Reference:
+
 http://cs231n.github.io/neural-networks-2/
 https://www.analyticsvidhya.com/blog/2018/04/fundamentals-deep-learning-regularization-techniques/
 http://lamda.nju.edu.cn/weixs/project/CNNTricks/CNNTricks.html
@@ -391,4 +392,264 @@ for X_batch, y_batch in datagen.flow(x_train, y_train, batch_size=9):
 
 ![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image14.png)
 
+```
+# Customise Lenet with Data Processing, Augmentation and Normalisation
+
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+x_train = x_train.astype('float32')
+x_test = x_test.astype('float32')
+ 
+#z-score
+mean = np.mean(x_train,axis=(0,1,2,3))
+std = np.std(x_train,axis=(0,1,2,3))
+x_train = (x_train-mean)/(std+1e-7)
+x_test = (x_test-mean)/(std+1e-7)
+
+y_train = np_utils.to_categorical(y_train,num_classes)
+y_test = np_utils.to_categorical(y_test,num_classes)
+
+#Change rotation_range to 10, and fill_mode to constant.
+datagen = ImageDataGenerator(rotation_range=10, horizontal_flip=True,
+            width_shift_range=0.125,height_shift_range=0.125,fill_mode='constant',cval=0.)
+datagen.fit(x_train)
+
+#Define weight Decay
+weight_decay = 1e-4
+model = Sequential()
+
+# add in L2 weight decay for kernel_regularizer
+model.add(Conv2D(32, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=True, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+# add dropout
+model.add(Dropout(0.2))
+
+# # add in L2 weight decay for kernel_regularizer
+model.add(Conv2D(64, kernel_size=(3,3),kernel_regularizer=regularizers.l2(weight_decay), 
+                        padding='same'))
+
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+# add dropout
+model.add(Dropout(0.3))
+
+# add in L2 weight decay for kernel_regularizer
+model.add(Conv2D(128, kernel_size=(3,3),kernel_regularizer=regularizers.l2(weight_decay),
+                 padding='valid'))
+
+
+model.add(Activation('relu'))
+#add dropout
+model.add(Dropout(0.4))
+model.add(Flatten())
+# add in L2 weight decay for kernel_regularizer
+model.add(Dense(84,kernel_regularizer=regularizers.l2(weight_decay)))
+
+# add in L2 weight decay for kernel_regularizer
+model.add(Dense(num_classes,kernel_regularizer=regularizers.l2(weight_decay)))
+# softmax classifier
+model.add(Activation('softmax'))
+
+model.summary()
+opt_rms = keras.optimizers.rmsprop(lr=0.001,decay=1e-6)
+model.compile(loss='categorical_crossentropy', optimizer=opt_rms, metrics=['accuracy'])
+model_log = model.fit_generator(datagen.flow(x_train, y_train, batch_size=batch_size),\
+                    steps_per_epoch=x_train.shape[0] // batch_size,epochs=epochs,\
+                    verbose=1,validation_data=(x_test,y_test),callbacks=[LearningRateScheduler(learning_schedule),\
+                                                                         EarlyStopping(monitor='val_acc', mode='max', patience=3)])
+
+plot_accuracy_loss(model_log) 
+
+#save to disk
+model_json = model.to_json()
+with open('2_DP_DA_R_'+custom_lenet5_model_name, 'w') as json_file:
+    json_file.write(model_json)
+model.save_weights('2_DP_DA_R_'+custom_lenet5_weight_name) 
+  
+#testing
+scores = model.evaluate(x_test, y_test, batch_size=128, verbose=1)
+print('\nTest result: %.3f loss: %.3f' % (scores[1]*100,scores[0]))
+```
+_**Test result: 75.120 loss: 0.853**_
+
 ![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image15.png)
+
+**Final Customised CNN Model**
+
+Researching other CNN models, it seems that most of them does multiple convolutions before max pooling.
+This is what we will do as well. In our final model, we will introduce convolutions twice, before doing max pooling. Let's also increase the filters by x 2 and also just keep one layer of dense network, to do the final classification.
+This time we will also remove Early Stopping to let the model run the full 100 epochs.
+
+Reference:
+
+https://github.com/Coderx7/SimpleNet
+https://arxiv.org/pdf/1412.6806v3.pdf
+https://www.pyimagesearch.com/2017/03/20/imagenet-vggnet-resnet-inception-xception-keras/
+
+```
+# Customise Lenet with repeating Convolutions and increasing twice the number of filters
+
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+x_train = x_train.astype('float32')
+x_test = x_test.astype('float32')
+ 
+#z-score
+mean = np.mean(x_train,axis=(0,1,2,3))
+std = np.std(x_train,axis=(0,1,2,3))
+x_train = (x_train-mean)/(std+1e-7)
+x_test = (x_test-mean)/(std+1e-7)
+
+y_train = np_utils.to_categorical(y_train,num_classes)
+y_test = np_utils.to_categorical(y_test,num_classes)
+
+datagen = ImageDataGenerator(rotation_range=10, horizontal_flip=True,
+            width_shift_range=0.125,height_shift_range=0.125,fill_mode='constant',cval=0.)
+datagen.fit(x_train)
+
+weight_decay = 1e-4
+model = Sequential()
+
+# increase number of filters by x 2 and introduce additional layer of convolution
+model.add(Conv2D(64, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(Conv2D(64, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+model.add(Dropout(0.2))
+
+# increase number of filters by x 2 and introduce additional layer of convolution
+model.add(Conv2D(128, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(Conv2D(128, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+model.add(Dropout(0.3))
+
+# increase number of filters by x 2 and introduce additional layer of convolution
+model.add(Conv2D(256, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(Conv2D(256, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=False, 
+                        kernel_initializer='glorot_uniform',
+                        kernel_regularizer=regularizers.l2(weight_decay),
+                        bias_initializer='zeros'))
+model.add(BatchNormalization())
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+model.add(Dropout(0.4))
+
+
+
+model.add(Flatten())
+# keep only last layer as Dense for classification
+model.add(Dense(num_classes,kernel_regularizer=regularizers.l2(weight_decay)))
+model.add(Activation('softmax'))
+
+model.summary()
+#change optimizer back to RMS
+opt_rms = keras.optimizers.rmsprop(lr=0.001,decay=1e-6)
+model.compile(loss='categorical_crossentropy', optimizer=opt_rms, metrics=['accuracy'])
+model_log = model.fit_generator(datagen.flow(x_train, y_train, batch_size=batch_size),\
+                    steps_per_epoch=x_train.shape[0] // batch_size,epochs=epochs,\
+                    verbose=1,validation_data=(x_test,y_test),callbacks=[LearningRateScheduler(learning_schedule)])
+
+plot_accuracy_loss(model_log) 
+
+#save to disk
+model_json = model.to_json()
+with open('4_2xCon2D_'+custom_lenet5_model_name, 'w') as json_file:
+    json_file.write(model_json)
+model.save_weights('4_2xConv2D_'+custom_lenet5_weight_name) 
+  
+#testing
+scores = model.evaluate(x_test, y_test, batch_size=128, verbose=1)
+print('\nTest result: %.3f loss: %.3f' % (scores[1]*100,scores[0]))
+```
+
+_**Test result: 89.840 loss: 0.572**_
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image16.png)
+
+```
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+ 
+x_train = x_train.astype('float32')
+
+pyplot.imshow(x_train[0].astype('uint8'), cmap = 'gray')
+pyplot.show()
+print ([labels[x] for x in y_train[0]])
+
+mean = np.mean(x_train,axis=(0,1,2,3))
+std = np.std(x_train,axis=(0,1,2,3))
+x_train = (x_train-mean)/(std+1e-7)
+x_test = (x_test-mean)/(std+1e-7)
+
+layer_outputs = [layer.output for layer in model.layers]
+activation_model = Model(inputs=model.input, outputs=layer_outputs)
+activations = activation_model.predict(x_train[0].reshape(1,img_rows, img_cols, 3))
+
+act_classification  = activations[len(activations)-1]
+ 
+y = act_classification[0]
+x = range(len(y))
+pyplot.xticks(x, labels, rotation='vertical')
+pyplot.bar(x, y)
+pyplot.show()
+```
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image5.png)
+['frog']
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image17.png)
+
+Now we have a better accuracy and classification. :)
