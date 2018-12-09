@@ -1,4 +1,9 @@
-The purpose of this notebook will be to leverage on the CIFAR-10 dataset, and test how effective LeNet-5 can acccurately classify the images. The 1st section of the notebook will be about describing the CIFAR-10 dataset, and also creating a base LeNet5 model and understanding how each layer is processing the images. The 2nd section of the notebook will be about enhancing the base LeNet-5 model, as well as including additional steps for data pre-processing, data augmentation and regularization to get better classification results.
+The purpose of this project is to understand the LeNet-5 model, and also try understand the various hyper parameters and data pre-processing techniques to help in improving the model's accuracy. The references of the codes and techniques are listed in the appropriate sections.
+
+The link to the jupyter notebook can be found here. 
+https://github.com/savarios999/CNN_LeNet5/blob/master/CIFAR10%20Project%20Github_LeNet5.ipynb
+
+We will be leveraging on the CIFAR-10 dataset, and test how effective LeNet-5 can acccurately classify the images. The 1st section of the notebook will be about describing the CIFAR-10 dataset, and also creating a base LeNet5 model and understanding how each layer is processing the images. The 2nd section of the notebook will be about enhancing the base LeNet-5 model, as well as including additional steps for data pre-processing, data augmentation and regularization to get better classification results.
 
 CIFAR-10 is an established image dataset collected by Alex Krizhevsky, Vinod Nair, and Geoffrey Hinton that is used for object recognition. The CIFAR-10 data consists of 60,000 (32×32) color images in 10 classes, with 6000 images per class. There are 50,000 training images and 10,000 test images in the official data. The 10 label classes in the dataset are:
 * airplane
