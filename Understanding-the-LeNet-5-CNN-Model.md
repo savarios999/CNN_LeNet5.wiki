@@ -253,3 +253,142 @@ In this exercise, we see that we are getting hits for the following:
 
 LeNet-5 manages to classify this image as a 'frog' as it got the highest hit count.
 However, the probability values of 'frog' and other values are too close, and hence this might explain why LeNet-5 is only able to produce a classification accuracy of 60% for the images.
+
+**Customising LeNet-5**
+
+Now that we know how LeNet-5 is processing the images, let's try to tweak the model so that we can get a higher accuracy.
+The 1st thing we will do is tackle the convolution layers. LeNet-5 was designed for digit classification, each stroke and characteristics of the digits are quite broad, hence that's why 6 filters of 5 x 5 could be sufficient for LeNet-5 when doing digit classification.
+
+In our case, since we are classifying CIFAR-10 images, let's increase the number of filters to 32, and also cut down the filter size to 3 x 3, so that each filter is able to handle more fine-grained characteristics.
+We will then multiply the number of filters by 2 for each of the next convolution layers as well.
+
+**Early Stopping**
+
+We will leave the number of epochs as 100. But since we are also now experimenting and tweaking the model, let's implement Early Stopping in our model callback. Early stopping is basically stopping the training once the loss starts to increase (or in other words validation accuracy starts to decrease).
+
+We will set the patience value as 3. The patience value represents the number of epochs before stopping once our accuracy starts to decrease (stops improving). The value that we will be monitoring is 'val_acc', which is the accuracy score from the validation / testing data set.
+
+This gives us some leeway as the model will only be stopped if there are 3 epochs of val_acc that doesn't improve.
+
+```
+# Customise Lenet-5 filters
+
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+x_train = x_train.astype('float32')
+x_test = x_test.astype('float32')
+ 
+#z-score
+mean = np.mean(x_train,axis=(0,1,2,3))
+std = np.std(x_train,axis=(0,1,2,3))
+x_train = (x_train-mean)/(std+1e-7)
+x_test = (x_test-mean)/(std+1e-7)
+
+y_train = np_utils.to_categorical(y_train,num_classes)
+y_test = np_utils.to_categorical(y_test,num_classes)
+
+datagen = ImageDataGenerator( rotation_range=90, 
+                 width_shift_range=0.1, height_shift_range=0.1, 
+                 horizontal_flip=True) 
+datagen.fit(x_train)
+
+model = Sequential()
+
+# first set of CONV => change number of filters to 32 and kernel size to be 3 x 3
+model.add(Conv2D(32, kernel_size=(3,3), 
+                        strides=(1,1),
+                        padding='same', # adds sufficient padding to the input so that the output has same dimension as input
+                        input_shape=x_train.shape[1:],
+                        use_bias=True, 
+                        kernel_initializer='glorot_uniform',
+                        bias_initializer='zeros'))
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+
+# second set of CONV => change number of filters to 64 and kernel size to be 3 x 3
+model.add(Conv2D(64, kernel_size=(3,3), 
+                        padding='same'))
+model.add(Activation('relu'))
+model.add(MaxPooling2D(pool_size=(2, 2), strides=(2, 2)))
+
+# change number of filters to 128 and kernel size to be 3 x 3
+model.add(Conv2D(128, kernel_size=(3,3),
+                 padding='valid'))
+model.add(Activation('relu'))
+
+model.add(Flatten())
+model.add(Dense(84))
+
+# softmax classifier
+model.add(Dense(num_classes))
+model.add(Activation('softmax'))
+
+model.summary()
+
+# introduce EarlyStopping callback
+opt_rms = keras.optimizers.rmsprop(lr=0.001,decay=1e-6)
+model.compile(loss='categorical_crossentropy', optimizer=opt_rms, metrics=['accuracy'])
+model_log = model.fit_generator(datagen.flow(x_train, y_train, batch_size=batch_size),\
+                    steps_per_epoch=x_train.shape[0] // batch_size,epochs=epochs,\
+                    verbose=1,validation_data=(x_test,y_test),callbacks=[LearningRateScheduler(learning_schedule),\
+                                                                         EarlyStopping(monitor='val_acc', mode='max', patience=3)])
+
+plot_accuracy_loss(model_log)  
+
+#save to disk
+model_json = model.to_json()
+with open('1_Filter_'+ custom_lenet5_model_name, 'w') as json_file:
+    json_file.write(model_json)
+model.save_weights('1_Filter_'+ custom_lenet5_weight_name) 
+  
+#testing
+scores = model.evaluate(x_test, y_test, batch_size=128, verbose=1)
+print('\nTest result: %.3f loss: %.3f' % (scores[1]*100,scores[0]))
+```
+
+_**Test result: 64.230 loss: 1.105**_
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image13.png)
+
+**Data Pre-Preprocessing, Data Augmentation and Normalisation**
+
+By changing the number of filters and size of the filters, we managed to get an improvement of 3% - 8% in terms of accuracy. Looking at the test and validation accuracy and loss charts, there seem to be a possibility of overfitting.
+Let's now look at how to further improve the model and avoid overfitting by introducing additional techniques for Data Pre-Processing, Data Augmentation and Normalisation.
+
+**Data Pre-Processing**: In the initial LeNet-5 model, Z-score normalisation is already used. Let's keep that.
+
+**Data Augmentation**: Data Augmentation was also done in the initial LeNet-5 model. Let's try to tweak the parameters so that we can get better data intput for training the model. Instead of a 90 degree rotation range, let's set the rotation range to 10 so that enough data is generated for images that are abit off-centered.
+
+The default for fill_mode is 'nearest'. Let's set the fill_mode to 'constant' with cval =0.
+
+**Regularisation**: We will also now introduce L2 Regularisation with Weight Decay of 0.001, and also introduce Dropout. At every iteration, Dropout randomly selects some nodes and removes them along with all of their incoming and outgoing connections. So each iteration has a different set of nodes and this results in a different set of outputs. It can also be thought of as an ensemble technique in machine learning.
+
+Ensemble models usually perform better than a single model as they capture more randomness. Similarly, dropout also performs better than a normal neural network model.
+
+Reference:
+http://cs231n.github.io/neural-networks-2/
+https://www.analyticsvidhya.com/blog/2018/04/fundamentals-deep-learning-regularization-techniques/
+http://lamda.nju.edu.cn/weixs/project/CNNTricks/CNNTricks.html
+https://zhuanlan.zhihu.com/p/30197320
+
+```
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+datagen = ImageDataGenerator(rotation_range=10, horizontal_flip=True,
+            width_shift_range=0.125,height_shift_range=0.125,fill_mode='constant',cval=0.)
+datagen.fit(x_train)
+
+from matplotlib import pyplot as plt
+# Configure batch size and retrieve one batch of images
+for X_batch, y_batch in datagen.flow(x_train, y_train, batch_size=9):
+    # Show 9 images
+    for i in range(0, 9):
+        plt.subplot(330 + 1 + i)
+        #plt.imshow(toimage(X_batch[i].reshape(img_rows, img_cols, 3)))
+        plt.imshow(Image.fromarray(X_batch[i].reshape(img_rows, img_cols, 3).astype('uint8')))
+    # show the plot
+    plt.show()
+    break
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image14.png)
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image15.png)
