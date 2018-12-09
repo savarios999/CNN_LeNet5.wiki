@@ -115,3 +115,141 @@ def plot_accuracy_loss(model_log):
 ```
 ![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image3.png)
 
+The Result is as follows:
+_**Test result: 61.340 loss: 1.137**_
+
+**LeNet-5 Is Not Ideal for Image Classification**
+
+In this case, LeNet-5 might not be so suitable to classify images as the accuracy is around 60%.
+
+**Looking At the Sample Images That Were Wrongly Classified**
+
+Now, let's take 100 images to run through the model and look at 16 sample images that were classified wrongly.
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image4.png)
+
+['frog', 'cat', 'truck', 'deer', 'deer', 'bird', 'bird', 'frog', 'automobile', 'airplane', 'cat', 'frog', 'deer', 'deer', 'truck', 'horse']
+
+**Understanding of the Layers in LetNet-5**
+
+To further understand how LeNet-5 is classifying the images, we will now attempt to look at how LetNet-5 is handling an image whilst processing it via its convolutional network.
+We will take only one image as a sample.
+Reference: https://www.kaggle.com/amarjeet007/visualize-cnn-with-keras
+
+```
+(x_train, y_train), (x_test, y_test) = cifar10.load_data()
+ 
+x_train = x_train.astype('float32')
+
+pyplot.imshow(x_train[0].astype('uint8'), cmap = 'gray')
+pyplot.show()
+print ([labels[x] for x in y_train[0]])
+
+mean = np.mean(x_train,axis=(0,1,2,3))
+std = np.std(x_train,axis=(0,1,2,3))
+x_train = (x_train-mean)/(std+1e-7)
+x_test = (x_test-mean)/(std+1e-7)
+
+layer_outputs = [layer.output for layer in model.layers]
+activation_model = Model(inputs=model.input, outputs=layer_outputs)
+activations = activation_model.predict(x_train[0].reshape(1,img_rows, img_cols, 3))
+ 
+def display_activation(activations, col_size, row_size, act_index): 
+    activation = activations[act_index]
+    activation_index=0
+    fig, ax = pyplot.subplots(row_size, col_size, figsize=(row_size*2.5,col_size*1.5))
+    #fig, ax = pyplot.subplots(row_size, col_size, figsize=(row_size*5,col_size*5))
+    for row in range(0,row_size):
+        for col in range(0,col_size):
+            ax[row][col].imshow(activation[0, :, :, activation_index], cmap='gray')
+            activation_index += 1
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image5.png)
+['frog']
+
+**Layer 1: 1st Conv2D**
+
+6 filters of 5 x 5 and stride 1.
+
+```
+display_activation(activations, 3, 2, 0)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image6.png)
+
+**Layer 2: 1st Activation (Relu)**
+
+```
+display_activation(activations, 3, 2, 1)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image7.png)
+
+**Layer 3: 1st Max Pooling**
+
+2 x 2 with strides 2
+
+```
+display_activation(activations, 3, 2, 2)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image8.png)
+
+**Layer 4: 2nd Conv2D**
+
+16 filters of 5 x 5 with stride 1
+
+```
+display_activation(activations, 4, 4, 3)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image9.png)
+
+**Layer 5: 2nd Activation (Relu)**
+
+```
+display_activation(activations, 4, 4, 4)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image10.png)
+
+**Layer 6: 2nd Max Pooling**
+
+2 x 2 with strides 2
+
+```
+display_activation(activations, 4, 4, 5)
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image11.png)
+
+**Layer 7 + 8 + 9: Flatten and Dense**
+
+These 3 layers flatten and image and goes through full connected dense layers of 120, 84, 10 and then going through SoftMax to compute the classification probability.
+
+```
+act_dense_3  = activations[11]
+ 
+y = act_dense_3[0]
+x = range(len(y))
+pyplot.xticks(x, labels, rotation='vertical')
+pyplot.bar(x, y)
+pyplot.show()
+```
+
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image12.png)
+
+**LeNet-5 Summary**
+
+In this exercise, we see that we are getting hits for the following:
+* 'bird'
+* 'cat'
+* 'deer'
+* 'dog'
+* 'frog'
+* 'horse'
+* 'truck'
+
+LeNet-5 manages to classify this image as a 'frog' as it got the highest hit count.
+However, the probability values of 'frog' and other values are too close, and hence this might explain why LeNet-5 is only able to produce a classification accuracy of 60% for the images.
