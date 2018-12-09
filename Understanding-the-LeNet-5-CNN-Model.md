@@ -38,4 +38,4 @@ def show_imgs(X):
 (x_train, y_train), (x_test, y_test) = cifar10.load_data()
 show_imgs(x_test[:16])
 ```
-
+![](https://github.com/savarios999/CNN_LeNet5/blob/master/Image1.png)
